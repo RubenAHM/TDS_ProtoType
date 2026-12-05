@@ -1,8 +1,10 @@
-[gd_scene load_steps=8 format=3 uid="uid://d0qc4b3gl736e"]
+[gd_scene load_steps=15 format=3 uid="uid://d0qc4b3gl736e"]
 
 [ext_resource type="Script" uid="uid://g1agx0udj6ar" path="res://scripts/soldier_1.gd" id="1_nbm24"]
-[ext_resource type="Texture2D" uid="uid://bshhfiim5v7iu" path="res://assets/rifle/survivor-idle_handgun_0.png" id="2_nbm24"]
+[ext_resource type="Texture2D" uid="uid://dnx64o8n807lm" path="res://assets/rifle/soldier_1shoot.png" id="2_v4o4c"]
 [ext_resource type="AudioStream" uid="uid://dvef6x6f511p6" path="res://assets/sounds/bullet_hits/bulltet_hit_enemy.mp3" id="3_lbwi6"]
+[ext_resource type="Texture2D" uid="uid://3tgi1a2yaf3q" path="res://assets/rifle/soldier_1walk.png" id="3_vjw2l"]
+[ext_resource type="Texture2D" uid="uid://ccadp1kl8fh1q" path="res://assets/rifle/soldier_1idle.png" id="4_akmkg"]
 [ext_resource type="AudioStream" uid="uid://btgo8ejo7yb2j" path="res://assets/sounds/bullet_hits/enmz_attckd.mp3" id="4_gr8c7"]
 [ext_resource type="PackedScene" uid="uid://dmimmf1ctsfcj" path="res://scenes/flame_effect.tscn" id="5_gr8c7"]
 
@@ -11,6 +13,104 @@ radius = 8.0
 
 [sub_resource type="CircleShape2D" id="CircleShape2D_gr8c7"]
 
+[sub_resource type="Animation" id="Animation_bvb52"]
+resource_name = "IDLE"
+length = 1.5
+loop_mode = 1
+tracks/0/type = "value"
+tracks/0/imported = false
+tracks/0/enabled = true
+tracks/0/path = NodePath("Sprite2D:frame")
+tracks/0/interp = 1
+tracks/0/loop_wrap = true
+tracks/0/keys = {
+"times": PackedFloat32Array(0, 0.1, 0.2, 0.266667, 0.366667, 0.433333, 0.5, 0.566667, 0.633333, 0.7, 0.766667, 0.833333, 0.9, 0.966667, 1.03333, 1.13333, 1.2, 1.26667, 1.33333, 1.4),
+"transitions": PackedFloat32Array(1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1),
+"update": 1,
+"values": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19]
+}
+
+[sub_resource type="Animation" id="Animation_drmgu"]
+length = 0.001
+tracks/0/type = "value"
+tracks/0/imported = false
+tracks/0/enabled = true
+tracks/0/path = NodePath("Sprite2D:frame")
+tracks/0/interp = 1
+tracks/0/loop_wrap = true
+tracks/0/keys = {
+"times": PackedFloat32Array(0),
+"transitions": PackedFloat32Array(1),
+"update": 1,
+"values": [0]
+}
+tracks/1/type = "value"
+tracks/1/imported = false
+tracks/1/enabled = true
+tracks/1/path = NodePath("WALK:frame")
+tracks/1/interp = 1
+tracks/1/loop_wrap = true
+tracks/1/keys = {
+"times": PackedFloat32Array(0),
+"transitions": PackedFloat32Array(1),
+"update": 1,
+"values": [0]
+}
+tracks/2/type = "value"
+tracks/2/imported = false
+tracks/2/enabled = true
+tracks/2/path = NodePath("SHOOT:frame")
+tracks/2/interp = 1
+tracks/2/loop_wrap = true
+tracks/2/keys = {
+"times": PackedFloat32Array(0),
+"transitions": PackedFloat32Array(1),
+"update": 1,
+"values": [0]
+}
+
+[sub_resource type="Animation" id="Animation_hfvx1"]
+resource_name = "SHOOT"
+length = 0.3
+loop_mode = 1
+tracks/0/type = "value"
+tracks/0/imported = false
+tracks/0/enabled = true
+tracks/0/path = NodePath("SHOOT:frame")
+tracks/0/interp = 1
+tracks/0/loop_wrap = true
+tracks/0/keys = {
+"times": PackedFloat32Array(0, 0.133333, 0.233333),
+"transitions": PackedFloat32Array(1, 1, 1),
+"update": 1,
+"values": [0, 1, 2]
+}
+
+[sub_resource type="Animation" id="Animation_4vhsk"]
+resource_name = "WALK"
+length = 1.5
+loop_mode = 1
+tracks/0/type = "value"
+tracks/0/imported = false
+tracks/0/enabled = true
+tracks/0/path = NodePath("WALK:frame")
+tracks/0/interp = 1
+tracks/0/loop_wrap = true
+tracks/0/keys = {
+"times": PackedFloat32Array(0, 0.1, 0.2, 0.266667, 0.366667, 0.433333, 0.5, 0.566667, 0.633333, 0.7, 0.766667, 0.833333, 0.9, 0.966667, 1.03333, 1.1, 1.2, 1.26667, 1.33333, 1.4),
+"transitions": PackedFloat32Array(1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1),
+"update": 1,
+"values": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19]
+}
+
+[sub_resource type="AnimationLibrary" id="AnimationLibrary_d5v3f"]
+_data = {
+&"IDLE": SubResource("Animation_bvb52"),
+&"RESET": SubResource("Animation_drmgu"),
+&"SHOOT": SubResource("Animation_hfvx1"),
+&"WALK": SubResource("Animation_4vhsk")
+}
+
 [node name="Soldier_1" type="CharacterBody2D" groups=["Enemy", "Soldier"]]
 collision_layer = 14
 collision_mask = 14
@@ -18,10 +118,27 @@ motion_mode = 1
 wall_min_slide_angle = 0.0
 script = ExtResource("1_nbm24")
 
+[node name="SHOOT" type="Sprite2D" parent="."]
+visible = false
+position = Vector2(-2, 0)
+scale = Vector2(0.1, 0.1)
+texture = ExtResource("2_v4o4c")
+hframes = 3
+
+[node name="WALK" type="Sprite2D" parent="."]
+visible = false
+position = Vector2(-2, 0)
+scale = Vector2(0.1, 0.1)
+texture = ExtResource("3_vjw2l")
+hframes = 5
+vframes = 4
+
 [node name="Sprite2D" type="Sprite2D" parent="."]
 position = Vector2(-2, 0)
 scale = Vector2(0.1, 0.1)
-texture = ExtResource("2_nbm24")
+texture = ExtResource("4_akmkg")
+hframes = 5
+vframes = 4
 
 [node name="Spawn_bullet" type="Node2D" parent="Sprite2D"]
 position = Vector2(155, 55)
@@ -67,6 +184,12 @@ stream = ExtResource("4_gr8c7")
 [node name="FlameEffect" parent="." instance=ExtResource("5_gr8c7")]
 visible = false
 position = Vector2(-9, -1)
+
+[node name="AnimationPlayer" type="AnimationPlayer" parent="."]
+libraries = {
+&"": SubResource("AnimationLibrary_d5v3f")
+}
+speed_scale = 0.75
 
 [connection signal="timeout" from="Cooldown" to="." method="_on_cooldown_timeout"]
 [connection signal="timeout" from="nv_timer" to="." method="_on_nv_timer_timeout"]

@@ -1,6 +1,7 @@
-[gd_scene load_steps=8 format=3 uid="uid://vvn4dn2achhx"]
+[gd_scene load_steps=13 format=3 uid="uid://vvn4dn2achhx"]
 
 [ext_resource type="Script" uid="uid://osa633jwao6n" path="res://scripts/tank.gd" id="1_c4xvs"]
+[ext_resource type="Texture2D" uid="uid://dyf8joshke2va" path="res://assets/rifle/tankecaminante.png" id="2_1ixom"]
 [ext_resource type="Texture2D" uid="uid://cb7gxfjjhgr6l" path="res://assets/rifle/002__000.png" id="2_01nm4"]
 [ext_resource type="AudioStream" uid="uid://cx4u2rlrbh0e2" path="res://assets/sounds/bullet_hits/bullet_ametal.mp3" id="3_k4vtj"]
 [ext_resource type="AudioStream" uid="uid://ht03g3rauimc" path="res://assets/sounds/bullet_hits/bullet_ametal2.mp3" id="4_lj6hj"]
@@ -12,6 +13,72 @@ size = Vector2(20, 15)
 [sub_resource type="RectangleShape2D" id="RectangleShape2D_lj6hj"]
 size = Vector2(30, 24)
 
+[sub_resource type="Animation" id="Animation_gpf2y"]
+resource_name = "IDLE"
+tracks/0/type = "value"
+tracks/0/imported = false
+tracks/0/enabled = true
+tracks/0/path = NodePath("Sprite2D:frame")
+tracks/0/interp = 1
+tracks/0/loop_wrap = true
+tracks/0/keys = {
+"times": PackedFloat32Array(0),
+"transitions": PackedFloat32Array(1),
+"update": 1,
+"values": [0]
+}
+
+[sub_resource type="Animation" id="Animation_dsgy6"]
+length = 0.001
+tracks/0/type = "value"
+tracks/0/imported = false
+tracks/0/enabled = true
+tracks/0/path = NodePath("Sprite2D:frame")
+tracks/0/interp = 1
+tracks/0/loop_wrap = true
+tracks/0/keys = {
+"times": PackedFloat32Array(0),
+"transitions": PackedFloat32Array(1),
+"update": 1,
+"values": [0]
+}
+tracks/1/type = "value"
+tracks/1/imported = false
+tracks/1/enabled = true
+tracks/1/path = NodePath("WALKING:frame")
+tracks/1/interp = 1
+tracks/1/loop_wrap = true
+tracks/1/keys = {
+"times": PackedFloat32Array(0),
+"transitions": PackedFloat32Array(1),
+"update": 1,
+"values": [0]
+}
+
+[sub_resource type="Animation" id="Animation_5dv58"]
+resource_name = "WALKING"
+length = 1.5
+loop_mode = 1
+tracks/0/type = "value"
+tracks/0/imported = false
+tracks/0/enabled = true
+tracks/0/path = NodePath("WALKING:frame")
+tracks/0/interp = 1
+tracks/0/loop_wrap = true
+tracks/0/keys = {
+"times": PackedFloat32Array(0, 0.1, 0.2, 0.266667, 0.333333, 0.4, 0.466667, 0.533333, 0.6, 0.666667, 0.733333, 0.8, 0.866667, 0.933333, 1, 1.06667, 1.13333, 1.2, 1.26667, 1.33333, 1.4),
+"transitions": PackedFloat32Array(1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1),
+"update": 1,
+"values": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20]
+}
+
+[sub_resource type="AnimationLibrary" id="AnimationLibrary_6vu8p"]
+_data = {
+&"IDLE": SubResource("Animation_gpf2y"),
+&"RESET": SubResource("Animation_dsgy6"),
+&"WALKING": SubResource("Animation_5dv58")
+}
+
 [node name="Tank" type="CharacterBody2D" groups=["Enemy", "Soldier", "Tanks"]]
 position = Vector2(0, -1)
 collision_layer = 14
@@ -19,6 +86,13 @@ collision_mask = 14
 script = ExtResource("1_c4xvs")
 angle = 80.0
 length = 200.0
+
+[node name="WALKING" type="Sprite2D" parent="."]
+visible = false
+scale = Vector2(0.25, 0.25)
+texture = ExtResource("2_1ixom")
+hframes = 7
+vframes = 3
 
 [node name="Sprite2D" type="Sprite2D" parent="."]
 position = Vector2(20, 5)
@@ -79,6 +153,11 @@ position = Vector2(-11, 1)
 visible = false
 position = Vector2(-2.38419e-07, -11)
 rotation = 0.532325
+
+[node name="AnimationPlayer" type="AnimationPlayer" parent="."]
+libraries = {
+&"": SubResource("AnimationLibrary_6vu8p")
+}
 
 [connection signal="timeout" from="Cooldown" to="." method="_on_cooldown_timeout"]
 [connection signal="timeout" from="nv_timer" to="." method="_on_nv_timer_timeout"]

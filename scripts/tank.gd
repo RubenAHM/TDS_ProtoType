@@ -93,6 +93,10 @@ const FIRE_TICK_INTERVAL = 1.0
 var fire_timer: float = 0.0
 var fire_damage_accumulator: float = 0.0
 var is_on_fire: bool = false
+@onready var sprite_idle: Sprite2D = $Sprite2D
+@onready var sprite_walk: Sprite2D = $WALKING
+@onready var anim_player: AnimationPlayer = $AnimationPlayer
+var is_shooting: bool = false
 
 func _ready():
 	# Guardar posición inicial
@@ -138,6 +142,7 @@ func trigger_investigation(pos: Vector2):
 	investigating = true
 	investigation_timer = INVESTIGATION_TIME
 	nav_update_timer = 0.0 # Forzar actualización de ruta inmediata
+	_reset_patrol()
 
 # --- SISTEMA DE VISIÓN OPTIMIZADO ---
 func find_any_target() -> bool:
@@ -297,6 +302,7 @@ func _physics_process(delta: float) -> void:
 		State.COMBAT_ZOMBIE: combat_zombie_behavior()
 		State.PATROLLING: patrol_behavior()
 		State.SEARCHING: hurt_behavior()
+	update_animation()
 
 func update_navigation_paths():
 	if current_state == State.INVESTIGATING:
@@ -308,13 +314,17 @@ func update_navigation_paths():
 
 # --- COMPORTAMIENTOS ---
 func investigate_behavior():
-	var global_next_pos = nav.get_next_path_position()
-	var dir = (global_next_pos - global_position).normalized()
-	look_at(last_heard_position)
-	velocity = dir * SPEED
-	move_and_slide()
+	var dist_to_point = global_position.distance_to(last_heard_position)
 
-	if global_position.distance_to(last_heard_position) < 30.0:
+	if dist_to_point >= 30.0:
+		var global_next_pos = nav.get_next_path_position()
+		var dir = (global_next_pos - global_position).normalized()
+		if dir != Vector2.ZERO:
+			rotation = lerp_angle(rotation, dir.angle(), 0.1)
+		velocity = dir * SPEED
+		move_and_slide()
+	else:
+		velocity = Vector2.ZERO
 		if investigation_timer <= 0:
 			investigating = false
 			current_state = State.PATROLLING
@@ -379,49 +389,37 @@ func combat_zombie_behavior():
 		cooldown.start()
 
 func patrol_behavior():
-	# Si aún no es hora de regresar, nos aseguramos de que no camine
+	var delta = get_physics_process_delta_time()
+
 	if patrol_timer < PATROL_TIME:
 		velocity = Vector2.ZERO
+		patrol_timer += delta
+		match patrol_state:
+			PatrolState.TURNING_RIGHT:
+				rotate(PATROL_ROTATION_SPEED * delta)
+				current_patrol_angle += PATROL_ROTATION_SPEED * delta
+				if current_patrol_angle >= MAX_PATROL_ANGLE:
+					patrol_state = PatrolState.TURNING_LEFT
+			PatrolState.TURNING_LEFT:
+				rotate(-PATROL_ROTATION_SPEED * delta)
+				current_patrol_angle -= PATROL_ROTATION_SPEED * delta
+				if current_patrol_angle <= -MAX_PATROL_ANGLE:
+					patrol_state = PatrolState.TURNING_RIGHT
+		move_and_slide()
+		return
 
-	patrol_timer += get_physics_process_delta_time()
-
-	match patrol_state:
-		PatrolState.TURNING_RIGHT:
-			rotate(PATROL_ROTATION_SPEED * get_physics_process_delta_time())
-			current_patrol_angle += PATROL_ROTATION_SPEED * get_physics_process_delta_time()
-			if current_patrol_angle >= MAX_PATROL_ANGLE: patrol_state = PatrolState.TURNING_LEFT
-		PatrolState.TURNING_LEFT:
-			rotate(-PATROL_ROTATION_SPEED * get_physics_process_delta_time())
-			current_patrol_angle -= PATROL_ROTATION_SPEED * get_physics_process_delta_time()
-			if current_patrol_angle <= -MAX_PATROL_ANGLE: patrol_state = PatrolState.TURNING_RIGHT
-
-	# Ya pasaron los 10 segundos, toca regresar a su base
-	if patrol_timer >= PATROL_TIME:
-		var dist_initial = global_position.distance_to(initial_position)
-
-		# Simplificamos la distancia a 10.0 para evitar que se queden en el limbo
-		if dist_initial > 10.0:
-
-			# ¡EL ARREGLO DE OPTIMIZACIÓN ESTÁ AQUÍ!
-			# Solo actualizamos el target_position si no lo hemos asignado previamente.
-			if nav2.target_position != initial_position:
-				nav2.target_position = initial_position
-
-				var next_pos = nav2.get_next_path_position()
-				var return_dir = (next_pos - global_position).normalized()
-				velocity = return_dir * (SPEED / 2)
-
-				# Opcional pero recomendado: que mire hacia donde está dando el siguiente paso
-				# en la ruta, en lugar de mirar su destino a través de los muros.
-				look_at(global_position + velocity)
-
-			else:
-				# Ya llegó a su destino, reseteamos todo
-				patrol_timer = 0.0
-				velocity = Vector2.ZERO
-
-				# Si quieres que vuelvan a mirar hacia la derecha al llegar:
-				# rotation = 0
+	var dist_initial = global_position.distance_to(initial_position)
+	if dist_initial > 10.0:
+		if nav2.target_position != initial_position:
+			nav2.target_position = initial_position
+		var next_pos = nav2.get_next_path_position()
+		var return_dir = (next_pos - global_position).normalized()
+		if return_dir != Vector2.ZERO:
+			rotation = lerp_angle(rotation, return_dir.angle(), 0.08)
+			velocity = return_dir * (SPEED / 2.0)
+	else:
+		_reset_patrol()
+		velocity = Vector2.ZERO
 
 	move_and_slide()
 
@@ -497,6 +495,7 @@ func _on_cooldown_timeout() -> void:
 
 func shootSequence():
 	if bulletCount < max_Bullets and life > 0:
+		is_shooting = true
 		shoot_shotgun()
 		bulletCount += 1
 		$Timer.start()
@@ -506,22 +505,38 @@ func shootSequence():
 		else:
 			bulletCount = 0
 			canShoot = true
+			is_shooting = false
 	else:
+		is_shooting = false
 		$Timer.start()
 		await $Timer.timeout
 		canShoot = true
 
 func shootSequence_z():
 	if bulletCount < max_Bullets and life > 0:
+		is_shooting = true
 		shoot_shotgun()
 		bulletCount += 1
 		$Timer.start()
 		await $Timer.timeout
 		shootSequence_z()
 	else:
+		is_shooting = false
 		$Timer.start()
 		await $Timer.timeout
 		canShoot = true
+
+func update_animation() -> void:
+	if velocity.length() > 0.1 and not is_shooting:
+		_play_anim("WALKING")
+	else:
+		_play_anim("IDLE")
+
+func _play_anim(anim_name: String) -> void:
+	sprite_idle.visible = (anim_name == "IDLE")
+	sprite_walk.visible = (anim_name == "WALKING")
+	if anim_player.current_animation != anim_name:
+		anim_player.play(anim_name)
 
 const SHOT_ALERT_RADIUS = 400.0  #Radio en el que los zombies escuchan los disparos
 
@@ -600,5 +615,8 @@ func _on_nv_timer_timeout() -> void:
 	nav.target_position = current_target.global_position
 
 func _on_memory_timer_timeout() -> void:
-	if target != null:
-		nav2.target_position = target.global_position
+	pass
+
+func _reset_patrol() -> void:
+	patrol_timer = 0.0
+	current_patrol_angle = 0.0

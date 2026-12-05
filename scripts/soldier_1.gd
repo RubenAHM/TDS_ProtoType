@@ -76,6 +76,16 @@ const FIRE_TICK_INTERVAL = 1.0
 var fire_timer: float = 0.0
 var fire_damage_accumulator: float = 0.0
 var is_on_fire: bool = false
+const PANIC_SPEED_MULTIPLIER = 1.8
+const PANIC_DIR_INTERVAL = 0.2
+var panic_dir: Vector2 = Vector2.ZERO
+var panic_timer: float = 0.0
+
+@onready var sprite_idle: Sprite2D = $Sprite2D
+@onready var sprite_walk: Sprite2D = $WALK
+@onready var sprite_shoot: Sprite2D = $SHOOT
+@onready var anim_player: AnimationPlayer = $AnimationPlayer
+var is_shooting: bool = false
 
 func _ready():
 	initial_position = global_position
@@ -111,6 +121,8 @@ func trigger_investigation(pos: Vector2):
 	investigating = true
 	investigation_timer = INVESTIGATION_TIME
 	nav_update_timer = 0.0 # Forzar actualización de ruta inmediata
+	patrol_timer = 0.0
+	current_patrol_angle = 0.0
 
 # --- SISTEMA DE VISIÓN OPTIMIZADO ---
 func find_any_target() -> bool:
@@ -208,6 +220,20 @@ func reaction():
 		current_state = State.SEARCHING
 		hitbox = false
 
+func _pick_panic_direction() -> void:
+	var angle_offset = randf_range(-PI, PI)
+	panic_dir = Vector2.RIGHT.rotated(angle_offset).normalized()
+
+func panic_behavior(delta: float) -> void:
+	panic_timer -= delta
+	if panic_timer <= 0.0 or panic_dir == Vector2.ZERO:
+		_pick_panic_direction()
+		panic_timer = PANIC_DIR_INTERVAL
+	rotation = lerp_angle(rotation, panic_dir.angle(), 0.35)
+	velocity = panic_dir * (SPEED * PANIC_SPEED_MULTIPLIER)
+	move_and_slide()
+
+
 func _physics_process(delta: float) -> void:
 	if life <= 0:
 		queue_free()
@@ -220,16 +246,25 @@ func _physics_process(delta: float) -> void:
 	if is_on_fire:
 		fire_timer -= delta
 		fire_damage_accumulator += delta
-		
 		if fire_damage_accumulator >= FIRE_TICK_INTERVAL:
 			life -= FIRE_DAMAGE_PER_SECOND
 			fire_damage_accumulator = 0.0
-		
 		if fire_timer <= 0.0:
 			is_on_fire = false
-			flame_effect.visible = false
+			panic_dir = Vector2.ZERO
+			panic_timer = 0.0
+			canShoot = true
+			current_state = State.PATROLLING
+			patrol_timer = 0.0
+			current_patrol_angle = 0.0
+			if flame_effect:
+				flame_effect.visible = false
 			fire_timer = 0.0
 			fire_damage_accumulator = 0.0
+		else:
+			panic_behavior(delta)
+			update_animation()
+			return
 	# ---------------------------------
 	
 	reaction()
@@ -249,6 +284,8 @@ func _physics_process(delta: float) -> void:
 		current_state = State.INVESTIGATING
 	elif current_has_target and current_target != null and is_instance_valid(current_target):
 		investigating = false
+		patrol_timer = 0.0
+		current_patrol_angle = 0.0
 		var target_angle = (current_target.global_position - global_position).angle()
 		rotation = lerp_angle(rotation, target_angle, 0.1)
 		if current_target_type == TargetType.PLAYER:
@@ -281,6 +318,9 @@ func _physics_process(delta: float) -> void:
 		State.COMBAT_ZOMBIE: combat_zombie_behavior()
 		State.PATROLLING: patrol_behavior()
 		State.SEARCHING: hurt_behavior()
+	update_animation()
+
+
 
 func update_navigation_paths():
 	if current_state == State.INVESTIGATING:
@@ -359,34 +399,41 @@ func combat_zombie_behavior():
 		cooldown.start()
 
 func patrol_behavior():
-	# Si aún no es hora de regresar, nos aseguramos de que no camine
+	var delta = get_physics_process_delta_time()
+	# FASE 1: Vigilar en el sitio durante PATROL_TIME (10 segundos)
 	if patrol_timer < PATROL_TIME:
 		velocity = Vector2.ZERO
-	patrol_timer += get_physics_process_delta_time()
-	match patrol_state:
-		PatrolState.TURNING_RIGHT:
-			rotate(PATROL_ROTATION_SPEED * get_physics_process_delta_time())
-			current_patrol_angle += PATROL_ROTATION_SPEED * get_physics_process_delta_time()
-			if current_patrol_angle >= MAX_PATROL_ANGLE: patrol_state = PatrolState.TURNING_LEFT
-		PatrolState.TURNING_LEFT:
-			rotate(-PATROL_ROTATION_SPEED * get_physics_process_delta_time())
-			current_patrol_angle -= PATROL_ROTATION_SPEED * get_physics_process_delta_time()
-			if current_patrol_angle <= -MAX_PATROL_ANGLE: patrol_state = PatrolState.TURNING_RIGHT
-	# Ya pasaron los 10 segundos, toca regresar a su base
-	if patrol_timer >= PATROL_TIME:
-		var dist_initial = global_position.distance_to(initial_position)
-		if dist_initial > 10.0:
-			# ¡EL ARREGLO DE OPTIMIZACIÓN ESTÁ AQUÍ!
-			# Solo actualizamos el target_position si no lo hemos asignado previamente.
-			if nav2.target_position != initial_position:
-				nav2.target_position = initial_position
-				var next_pos = nav2.get_next_path_position()
-				var return_dir = (next_pos - global_position).normalized()
-				velocity = return_dir * (SPEED / 2)
-				look_at(global_position + velocity)
-			else:
-				patrol_timer = 0.0
-				velocity = Vector2.ZERO
+		patrol_timer += delta
+		match patrol_state:
+			PatrolState.TURNING_RIGHT:
+				rotate(PATROL_ROTATION_SPEED * delta)
+				current_patrol_angle += PATROL_ROTATION_SPEED * delta
+				if current_patrol_angle >= MAX_PATROL_ANGLE:
+					patrol_state = PatrolState.TURNING_LEFT
+			PatrolState.TURNING_LEFT:
+				rotate(-PATROL_ROTATION_SPEED * delta)
+				current_patrol_angle -= PATROL_ROTATION_SPEED * delta
+				if current_patrol_angle <= -MAX_PATROL_ANGLE:
+					patrol_state = PatrolState.TURNING_RIGHT
+		move_and_slide()
+		return
+	# FASE 2: Ya pasaron los 10 segundos -> Regresar a initial_position
+	var dist_initial = global_position.distance_to(initial_position)
+	if dist_initial > 10.0:
+		# Asignamos el destino solo una vez para no recalcular la ruta en cada frame
+		if nav2.target_position != initial_position:
+			nav2.target_position = initial_position
+		
+		var next_pos = nav2.get_next_path_position()
+		var return_dir = (next_pos - global_position).normalized()
+		if return_dir != Vector2.ZERO:
+			rotation = lerp_angle(rotation, return_dir.angle(), 0.1)
+			velocity = return_dir * (SPEED / 2.0)
+	else:
+		# Llegó a su posición inicial: reiniciamos el ciclo de patrulla
+		patrol_timer = 0.0
+		current_patrol_angle = 0.0
+		velocity = Vector2.ZERO
 	move_and_slide()
 
 func hurt_behavior():
@@ -404,6 +451,7 @@ func hurt_behavior():
 	if patrol_timer >= PATROL_HURT_TIME:
 		current_state = State.PATROLLING
 		patrol_timer = 0.0
+		current_patrol_angle = 0.0
 	move_and_slide()
 
 func take_damage(amount):
@@ -421,9 +469,18 @@ func take_damage_z(amount, attacker_pos: Vector2 = Vector2.ZERO):
 
 func take_damage_fire(amount):
 	life -= amount
-	flame_effect.visible = true
-	print(life)
-	flame_anim.play("FIRE")
+	is_shooting = false
+	current_target = null
+	current_target_type = TargetType.NONE
+	current_has_target = false
+	investigating = false
+	panic_timer = 0.0
+	if cooldown and not cooldown.is_stopped():
+		cooldown.stop()
+	if flame_effect:
+		flame_effect.visible = true
+	if flame_anim:
+		flame_anim.play("FIRE")
 	fire_timer = FIRE_DURATION
 	is_on_fire = true
 	fire_damage_accumulator = 0.0
@@ -437,33 +494,71 @@ func _on_cooldown_timeout() -> void:
 		if current_target_type == TargetType.PLAYER: shootSequence()
 		elif current_target_type == TargetType.ZOMBIE: shootSequence_z()
 
-func shootSequence():
-	if bulletCount < max_Bullets and life > 0:
+func shootSequence() -> void:
+	canShoot = false
+	is_shooting = true
+	while bulletCount < max_Bullets and life > 0 and current_has_target:
 		shoot()
 		bulletCount += 1
 		$Timer.start()
 		await $Timer.timeout
-		if current_has_target: 
-			shootSequence()
-		else:
-			bulletCount = 0
-			canShoot = true
-	else:
-		$Timer.start()
-		await $Timer.timeout
-		canShoot = true
+		$Timer.stop()
+	is_shooting = false
+	bulletCount = 0
+	$Timer.start()
+	await $Timer.timeout
+	$Timer.stop()
+	canShoot = true
 
 func shootSequence_z():
+	canShoot = false
 	if bulletCount < max_Bullets and life > 0:
+		is_shooting = true
 		shoot()
 		bulletCount += 1
 		$Timer.start()
 		await $Timer.timeout
+		$Timer.stop()
 		shootSequence_z()
 	else:
 		$Timer.start()
 		await $Timer.timeout
+		$Timer.stop()
 		canShoot = true
+	is_shooting = false
+
+func update_animation() -> void:
+	if is_on_fire:
+		_play_anim("WALK")
+		return
+	if is_shooting:
+		_play_anim("SHOOT")
+		return
+	match current_state:
+		State.SEARCHING:
+			_play_anim("IDLE")
+		State.INVESTIGATING, State.PATROLLING:
+			if velocity.length() > 0.1:
+				_play_anim("WALK")
+			else:
+				_play_anim("IDLE")
+		State.APPROACHING, State.RETREATING, State.CHASE, State.COMBAT, State.COMBAT_ZOMBIE:
+			_play_anim("WALK")
+
+var _last_anim: String = ""
+
+func _play_anim(anim_name: String) -> void:
+	if _last_anim == anim_name:
+		return
+	_last_anim = anim_name
+
+	sprite_idle.visible = (anim_name == "IDLE")
+	sprite_walk.visible = (anim_name == "WALK")
+	sprite_shoot.visible = (anim_name == "SHOOT")
+
+	if anim_player.current_animation != anim_name:
+		anim_player.play(anim_name)
+
 const SHOT_ALERT_RADIUS = 400.0  
 func shoot():
 	var newBullet = bullet.instantiate()
@@ -479,3 +574,9 @@ func shoot():
 		newBullet.direction = final_direction
 		newBullet.rotation = final_direction.angle()
 		get_parent().add_child(newBullet)
+
+func _on_nv_timer_timeout() -> void:
+	pass
+
+func _on_memory_timer_timeout() -> void:
+	pass

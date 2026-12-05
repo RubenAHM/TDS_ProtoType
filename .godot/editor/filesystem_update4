@@ -1,8 +1,5 @@
-res://scenes/sniper.tscn
-res://scripts/sniper.gd
-res://scripts/tank.gd
-res://scenes/tank.tscn
 res://scenes/test_level.tscn
+res://scripts/soldier_1.gd
 res://scenes/zombie.tscn
 res://scenes/healing.tscn
 res://scenes/soldier_1.tscn
@@ -11,3 +8,9 @@ res://scenes/flame_zack.tscn
 res://scenes/flame_effect.tscn
 res://scenes/zack.tscn
 res://scenes/hgunner.tscn
+res://scenes/tank.tscn
+res://scenes/sniper.tscn
+res://scenes/breakable_box.tscn
+res://scripts/hgunner.gd
+res://scripts/tank.gd
+res://scripts/sniper.gd

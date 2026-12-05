@@ -133,6 +133,7 @@ func trigger_investigation(pos: Vector2):
 	investigating = true
 	investigation_timer = INVESTIGATION_TIME
 	nav_update_timer = 0.0 # Forzar actualización de ruta inmediata
+	_reset_patrol()
 
 # --- SISTEMA DE VISIÓN OPTIMIZADO ---
 func find_any_target() -> bool:
@@ -224,7 +225,6 @@ func panic_behavior(delta: float) -> void:
 	if panic_timer <= 0.0 or panic_dir == Vector2.ZERO:
 		_pick_panic_direction()
 		panic_timer = PANIC_DIR_INTERVAL
-
 	rotation = lerp_angle(rotation, panic_dir.angle(), 0.35)
 	velocity = panic_dir * (SPEED * PANIC_SPEED_MULTIPLIER)
 	move_and_slide()
@@ -242,11 +242,9 @@ func _physics_process(delta: float) -> void:
 	if is_on_fire:
 		fire_timer -= delta
 		fire_damage_accumulator += delta
-
 		if fire_damage_accumulator >= FIRE_TICK_INTERVAL:
 			life -= FIRE_DAMAGE_PER_SECOND
 			fire_damage_accumulator = 0.0
-
 		if fire_timer <= 0.0:
 			is_on_fire = false
 			panic_dir = Vector2.ZERO
@@ -383,49 +381,37 @@ func combat_zombie_behavior():
 		cooldown.start()
 
 func patrol_behavior():
-	# Si aún no es hora de regresar, nos aseguramos de que no camine
+	var delta = get_physics_process_delta_time()
+
 	if patrol_timer < PATROL_TIME:
 		velocity = Vector2.ZERO
+		patrol_timer += delta
+		match patrol_state:
+			PatrolState.TURNING_RIGHT:
+				rotate(PATROL_ROTATION_SPEED * delta)
+				current_patrol_angle += PATROL_ROTATION_SPEED * delta
+				if current_patrol_angle >= MAX_PATROL_ANGLE:
+					patrol_state = PatrolState.TURNING_LEFT
+			PatrolState.TURNING_LEFT:
+				rotate(-PATROL_ROTATION_SPEED * delta)
+				current_patrol_angle -= PATROL_ROTATION_SPEED * delta
+				if current_patrol_angle <= -MAX_PATROL_ANGLE:
+					patrol_state = PatrolState.TURNING_RIGHT
+		move_and_slide()
+		return
 
-	patrol_timer += get_physics_process_delta_time()
-
-	match patrol_state:
-		PatrolState.TURNING_RIGHT:
-			rotate(PATROL_ROTATION_SPEED * get_physics_process_delta_time())
-			current_patrol_angle += PATROL_ROTATION_SPEED * get_physics_process_delta_time()
-			if current_patrol_angle >= MAX_PATROL_ANGLE: patrol_state = PatrolState.TURNING_LEFT
-		PatrolState.TURNING_LEFT:
-			rotate(-PATROL_ROTATION_SPEED * get_physics_process_delta_time())
-			current_patrol_angle -= PATROL_ROTATION_SPEED * get_physics_process_delta_time()
-			if current_patrol_angle <= -MAX_PATROL_ANGLE: patrol_state = PatrolState.TURNING_RIGHT
-
-	# Ya pasaron los 10 segundos, toca regresar a su base
-	if patrol_timer >= PATROL_TIME:
-		var dist_initial = global_position.distance_to(initial_position)
-
-		# Simplificamos la distancia a 10.0 para evitar que se queden en el limbo
-		if dist_initial > 10.0:
-
-			# ¡EL ARREGLO DE OPTIMIZACIÓN ESTÁ AQUÍ!
-			# Solo actualizamos el target_position si no lo hemos asignado previamente.
-			if nav2.target_position != initial_position:
-				nav2.target_position = initial_position
-
-				var next_pos = nav2.get_next_path_position()
-				var return_dir = (next_pos - global_position).normalized()
-				velocity = return_dir * (SPEED / 2)
-
-				# Opcional pero recomendado: que mire hacia donde está dando el siguiente paso
-				# en la ruta, en lugar de mirar su destino a través de los muros.
-				look_at(global_position + velocity)
-
-			else:
-				# Ya llegó a su destino, reseteamos todo
-				patrol_timer = 0.0
-				velocity = Vector2.ZERO
-
-				# Si quieres que vuelvan a mirar hacia la derecha al llegar:
-				# rotation = 0
+	var dist_initial = global_position.distance_to(initial_position)
+	if dist_initial > 10.0:
+		if nav2.target_position != initial_position:
+			nav2.target_position = initial_position
+		var next_pos = nav2.get_next_path_position()
+		var return_dir = (next_pos - global_position).normalized()
+		if return_dir != Vector2.ZERO:
+			rotation = lerp_angle(rotation, return_dir.angle(), 0.1)
+			velocity = return_dir * (SPEED / 2.0)
+	else:
+		_reset_patrol()
+		velocity = Vector2.ZERO
 
 	move_and_slide()
 
@@ -580,3 +566,7 @@ func _on_nv_timer_timeout() -> void:
 	if current_target == null:
 		return
 	nav.target_position = current_target.global_position
+
+func _reset_patrol() -> void:
+	patrol_timer = 0.0
+	current_patrol_angle = 0.0
